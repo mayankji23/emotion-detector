@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Emotion Detector</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f0f0f0; margin: 0; padding: 20px; }
+  .box { max-width: 650px; margin: 0 auto; background: white; padding: 25px;
+         border: 1px solid #ccc; border-radius: 8px; }
+  h1 { margin-top: 0; }
+  p.desc { color: #555; }
+  textarea { width: 100%; height: 90px; padding: 8px; font-size: 15px;
+             border: 1px solid #999; border-radius: 4px; box-sizing: border-box; }
+  button.main { margin-top: 10px; padding: 10px 25px; font-size: 16px;
+                background: #2a6cb6; color: white; border: none;
+                border-radius: 4px; cursor: pointer; }
+  button.main:hover { background: #1f5490; }
+  .chips { margin-top: 12px; }
+  .chip { margin: 0 6px 6px 0; padding: 5px 10px; font-size: 13px;
+          background: #e8e8e8; border: 1px solid #bbb; border-radius: 15px;
+          cursor: pointer; }
+  .chip:hover { background: #d5d5d5; }
+  #res { display: none; margin-top: 20px; padding: 15px;
+         border: 1px solid #ccc; border-radius: 6px; background: #fafafa;
+         text-align: center; }
+  #res.show { display: block; }
+  #emoji { font-size: 48px; }
+  #emo { font-size: 22px; font-weight: bold; text-transform: uppercase; margin: 5px 0; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; }
+  .bar-row span:first-child { width: 110px; text-align: left; }
+  .track { flex: 1; height: 12px; background: #ddd; border-radius: 6px; overflow: hidden; }
+  .fill { height: 100%; background: #2a6cb6; }
+  .pct { width: 40px; text-align: right; }
+  #clues { margin-top: 10px; font-size: 13px; color: #555; text-align: left; }
+  details { margin-top: 15px; border: 1px solid #ccc; border-radius: 6px; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: bold; }
+  .stage { margin-top: 8px; font-size: 14px; }
+  code { background: #eee; padding: 2px 5px; font-size: 13px; word-break: break-word; }
+  .foot { margin-top: 20px; font-size: 12px; color: #888; text-align: center; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Emotion Detector</h1>
+  <p class="desc">My NLP mini project. Type a sentence and it tells you which emotion it shows:
+  joy, anger, sadness, fear, surprise or love.</p>
+
+  <form id="f">
+    <textarea id="txt" placeholder="Type a sentence here..."></textarea><br>
+    <button class="main" type="submit">Detect Emotion</button>
+  </form>
+
+  <div class="chips" id="chips"></div>
+
+  <div id="res">
+    <div id="emoji"></div>
+    <div id="emo"></div>
+    <div id="bars"></div>
+    <div id="clues"></div>
+  </div>
+
+  <details>
+    <summary>How it works (pipeline steps)</summary>
+    <div class="stage"><b>1. Cleaning:</b> <code id="s1"></code></div>
+    <div class="stage"><b>2. Tokens:</b> <code id="s2"></code></div>
+    <div class="stage"><b>3. After removing stopwords:</b> <code id="s3"></code></div>
+    <div class="stage"><b>4.</b> Words are turned into numbers (TF-IDF), then a Naive Bayes
+    classifier gives a score per emotion, mixed with a hand-made emotion word list.
+    Highest score wins.</div>
+  </details>
+
+  <p class="foot">Trained on 1560 labeled sentences (80/20 train-test split)</p>
+</div>
+
+<script>
+// samples you can click to try it out
+var EMOJI = {joy:'😄', anger:'😠', sadness:'😢', fear:'😨', surprise:'😲', love:'❤️'};
+var SAMPLES = [
+  'I just got the internship, I am overjoyed and thrilled!',
+  'The train was cancelled again, I am furious about this.',
+  'Sitting alone tonight feeling lonely and miserable.',
+  'My hands are trembling before the big presentation.',
+  'They threw me a surprise party, I was completely stunned!',
+  'Every moment with you feels tender and heartfelt.'
+];
+
+var chipsDiv = document.getElementById('chips');
+SAMPLES.forEach(function(s) {
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chip';
+  b.textContent = s.length > 40 ? s.slice(0, 40) + '...' : s;
+  b.onclick = function() {
+    document.getElementById('txt').value = s;
+    analyzeText();
+  };
+  chipsDiv.appendChild(b);
+});
+
+function analyzeText() {
+  var text = document.getElementById('txt').value.trim();
+  if (!text) return;
+  fetch('/analyze', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({text: text})
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(d) { showResult(d); })
+  .catch(function() { showError(); });
+}
+
+function showResult(d) {
+  var res = document.getElementById('res');
+  res.classList.add('show');
+  document.getElementById('emoji').textContent = EMOJI[d.emotion] || '';
+  document.getElementById('emo').textContent = d.emotion;
+
+  var bars = document.getElementById('bars');
+  bars.innerHTML = '';
+  var sorted = Object.keys(d.distribution).sort(function(a, b) {
+    return d.distribution[b] - d.distribution[a];
+  });
+  sorted.forEach(function(emo) {
+    var p = d.distribution[emo];
+    var row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = '<span>' + emo + '</span>' +
+      '<div class="track"><div class="fill" style="width:' + Math.round(p * 100) + '%"></div></div>' +
+      '<div class="pct">' + Math.round(p * 100) + '%</div>';
+    bars.appendChild(row);
+  });
+
+  document.getElementById('s1').textContent = d.trace.cleaned;
+  document.getElementById('s2').textContent = JSON.stringify(d.trace.tokens);
+  document.getElementById('s3').textContent = JSON.stringify(d.trace.after_stopwords);
+
+  var clues = document.getElementById('clues');
+  if (d.lexicon_hits.length) {
+    clues.innerHTML = '<b>Words that gave it away:</b> ' + d.lexicon_hits.slice(0, 6).join(', ') +
+      (d.negation_detected ? ' <i>(negation found, negated words ignored)</i>' : '');
+  } else if (d.negation_detected) {
+    clues.innerHTML = '<i>Negation found, negated words ignored.</i>';
+  } else {
+    clues.innerHTML = '';
+  }
+}
+
+function showError() {
+  var res = document.getElementById('res');
+  res.classList.add('show');
+  document.getElementById('emoji').textContent = '⚠️';
+  document.getElementById('emo').textContent = 'Server not running';
+  document.getElementById('bars').innerHTML =
+    '<p style="text-align:left">Could not reach the app. ' +
+    'Run <code>python app.py</code> in the terminal and open ' +
+    '<code>http://127.0.0.1:5000</code> in your browser.</p>';
+}
+
+document.getElementById('f').addEventListener('submit', function(e) {
+  e.preventDefault();
+  analyzeText();
+});
+</script>
+</body>
+</html>
