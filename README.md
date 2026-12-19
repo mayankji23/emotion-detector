@@ -32,9 +32,10 @@ Text passes through a small, inspectable pipeline:
    3,000 features) into weighted numeric features.
 5. **Multinomial Naive Bayes** — produce a probability for each of the
    six emotions.
-6. **Lexicon scoring** — a hand-built lexicon of 631 weighted emotion
-   words (plus a small set of multi-word phrases such as "out of the
-   blue") independently scores the raw tokens. Strong words weigh more:
+6. **Lexicon scoring** — a hand-built lexicon of 631 weighted entries
+   covering 623 unique emotion words (plus a small set of multi-word
+   phrases such as "out of the blue") independently scores the raw
+   tokens. Strong words weigh more:
    for example, "furious" is a stronger anger signal than "annoyed".
 
 ### Hybrid blending
@@ -84,7 +85,11 @@ that is a small sample. These numbers demonstrate that the pipeline
 works; they are not a claim of production-grade accuracy.
 
 Running `python3 train.py` reproduces the split, prints a classification
-report and confusion matrix, and saves the trained model.
+report and confusion matrix, and saves the trained model. Note that the
+92.31% figure is the TF-IDF + Naive Bayes pipeline evaluated on its own
+by `train.py`; the lexicon blend described above is applied when
+predicting in the web app and terminal demo, which is what the unseen
+50/54 set exercised.
 
 ## Features
 
@@ -126,14 +131,15 @@ emotion-detector/
 │                           # classification report, and confusion matrix
 ├── gen_data.py             # Regenerates data/emotions.csv (fixed seed)
 ├── requirements.txt        # Python dependencies
+├── CONTRIBUTING.md         # Setup and contribution notes
 ├── data/
 │   └── emotions.csv        # 1,560 labelled sentences (260 per emotion)
 ├── nlp_emo/
 │   ├── __init__.py
 │   ├── preprocess.py       # Cleaning, tokenization, stopword removal,
 │   │                       # pipeline trace
-│   ├── lexicon.py          # 631-word emotion lexicon, phrases,
-│   │                       # negation handling
+│   ├── lexicon.py          # Emotion lexicon (631 entries, 623 unique
+│   │                       # words), phrases, negation handling
 │   └── model.py            # TF-IDF + Naive Bayes pipeline and
 │                           # hybrid blending logic
 └── templates/
@@ -187,6 +193,19 @@ python3 demo.py
   punctuation emphasis are ignored.
 - The lexicon is hand-built, so coverage and weights reflect the
   authors' judgement rather than a validated resource.
+
+## Project status
+
+Complete as an NLP mini project and kept as a portfolio piece. There is
+no automated test suite or CI yet; verification is the `train.py`
+evaluation report, the unseen-sentence check described above, and manual
+testing through the web app and terminal demo. Sensible next steps, in
+rough order: automated tests for preprocessing and negation handling,
+evaluating the full hybrid (not just the Naive Bayes pipeline) on a
+larger set of real-world sentences, and caching the trained model in
+memory instead of reloading it on each prediction.
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Team
 
